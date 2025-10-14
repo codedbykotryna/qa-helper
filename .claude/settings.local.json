@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wails generate:*)",
+      "Bash(wails dev:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
