@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(wails generate:*)",
-      "Bash(wails dev:*)"
+      "Bash(wails dev:*)",
+      "Bash(npm install qrcode)"
     ],
     "deny": [],
     "ask": []

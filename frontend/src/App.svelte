@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { LoadConfig, SaveConfig, OpenURL } from '../wailsjs/go/main/App';
+  import QRCode from 'qrcode';
 
   // Our data
   let games = [];
@@ -22,6 +23,10 @@
 
   // For column visibility
   let showGamesColumn = true;
+
+  // For QR code
+  let showQRCode = false;
+  let qrCodeDataURL = '';
 
   // Form data for new game
   let newGame = {
@@ -459,6 +464,31 @@
       selectedHeaderKeys = [...selectedHeaderKeys, key];
     }
   }
+
+  async function generateQRCode() {
+    if (selectedEnvironmentIndex === null) {
+      alert('Please select an environment first');
+      return;
+    }
+
+    const url = selectedGame.environments[selectedEnvironmentIndex].url;
+
+    try {
+      // Generate QR code as data URL
+      qrCodeDataURL = await QRCode.toDataURL(url, {
+        width: 300,
+        margin: 2,
+        color: {
+          dark: '#000000',
+          light: '#FFFFFF'
+        }
+      });
+      showQRCode = true;
+    } catch (error) {
+      console.error('Error generating QR code:', error);
+      alert('Error generating QR code: ' + error);
+    }
+  }
 </script>
 
 <main>
@@ -716,6 +746,14 @@
                 </button>
                 <button
                   class="btn-secondary"
+                  on:click={generateQRCode}
+                  disabled={selectedEnvironmentIndex === null}
+                  title="Generate QR Code"
+                >
+                  QR Code
+                </button>
+                <button
+                  class="btn-secondary"
                   on:click={openSaveSetupDialog}
                   disabled={selectedEnvironmentIndex === null}
                 >
@@ -853,6 +891,26 @@
           <h3>Browser</h3>
           <p>{selectedGame.browsers.join(', ')}</p>
         </section>
+
+        <!-- QR Code Dialog -->
+        {#if showQRCode}
+          <section>
+            <div class="qr-dialog">
+              <h3>Scan QR Code with Phone</h3>
+              <div class="qr-code-container">
+                {#if qrCodeDataURL}
+                  <img src={qrCodeDataURL} alt="QR Code" class="qr-code-image" />
+                {/if}
+                <p class="qr-url">{selectedGame.environments[selectedEnvironmentIndex].url}</p>
+              </div>
+              <div class="dialog-buttons">
+                <button class="btn-secondary" on:click={() => showQRCode = false}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </section>
+        {/if}
 
         <!-- Save Setup Dialog -->
         {#if showSaveSetupDialog}
@@ -1526,6 +1584,49 @@
     background: #c82333;
   }
 
+  /* QR Code dialog */
+  .qr-dialog {
+    padding: 15px;
+    background: #ffffff;
+    border-radius: 8px;
+    border: 2px solid #007bff;
+    max-width: 400px;
+  }
+
+  .qr-dialog h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    color: #333;
+    font-size: 16px;
+    text-align: center;
+  }
+
+  .qr-code-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+  }
+
+  .qr-code-image {
+    width: 300px;
+    height: 300px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 10px;
+    background: white;
+  }
+
+  .qr-url {
+    color: #0066cc;
+    font-family: monospace;
+    font-size: 12px;
+    word-break: break-all;
+    text-align: center;
+    max-width: 300px;
+  }
+
   /* Setup dialog */
   .setup-dialog {
     padding: 10px;
@@ -1550,6 +1651,7 @@
     display: flex;
     gap: 8px;
     margin-top: 10px;
+    justify-content: center;
   }
 
   .button-group {
