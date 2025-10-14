@@ -20,6 +20,9 @@
   let setupName = '';
   let showSetupList = false;
 
+  // For column visibility
+  let showGamesColumn = true;
+
   // Form data for new game
   let newGame = {
     name: '',
@@ -300,8 +303,20 @@
     if (currentGameId !== previousSelectedGameId) {
       selectedEnvironmentIndex = null;
       selectedSetup = null;
-      showSetupList = false;
       previousSelectedGameId = currentGameId;
+
+      // Initialize setups array if it doesn't exist
+      if (!selectedGame.setups) {
+        selectedGame.setups = [];
+      }
+
+      // Auto-load first setup and show setup list if game has setups
+      if (selectedGame.setups && selectedGame.setups.length > 0) {
+        showSetupList = true;
+        loadSetup(selectedGame.setups[0]);
+      } else {
+        showSetupList = false;
+      }
     }
 
     // Auto-select all static headers
@@ -309,10 +324,6 @@
       selectedHeaderKeys = Object.keys(selectedGame.staticHeaders);
     } else {
       selectedHeaderKeys = [];
-    }
-    // Initialize setups array if it doesn't exist
-    if (!selectedGame.setups) {
-      selectedGame.setups = [];
     }
   }
 
@@ -453,36 +464,47 @@
 <main>
   <h1>BetGames QA Tool</h1>
 
-  <div class="content">
-    <div class="sidebar">
-      <button class="btn-add-game" on:click={() => showAddForm = true}>+ Add New Game</button>
-      <h2>Games ({games.length})</h2>
-      {#if games.length === 0}
-        <p class="empty">No games yet. Click "Add New Game" to create one.</p>
-      {:else}
-        <ul class="game-list">
-          {#each games as game}
-            <li class:active={selectedGame === game}>
-              <button on:click={() => selectedGame = game} class="game-btn">
-                {#if selectedGame === game && game.setups && game.setups.length > 0}
-                  <span class="arrow-icon" on:click|stopPropagation={() => showSetupList = !showSetupList}>
-                    {showSetupList ? '▼' : '▶'}
-                  </span>
-                {/if}
-                <span class="game-name-text">{game.name}</span>
-                {#if game.setups && game.setups.length > 0}
-                  <span class="setup-count-badge">{game.setups.length}</span>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
+  <div class="content" class:no-games-column={!showGamesColumn}>
+    {#if showGamesColumn}
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <h2>Games ({games.length})</h2>
+          <button class="toggle-column-btn" on:click={() => showGamesColumn = false} title="Hide games column">
+            ◀
+          </button>
+        </div>
+        <button class="btn-add-game" on:click={() => showAddForm = true}>+ Add New Game</button>
+        {#if games.length === 0}
+          <p class="empty">No games yet. Click "Add New Game" to create one.</p>
+        {:else}
+          <ul class="game-list">
+            {#each games as game}
+              <li class:active={selectedGame === game}>
+                <button on:click={() => { selectedGame = game; }} class="game-btn">
+                  <span class="game-name-text">{game.name}</span>
+                  {#if game.setups && game.setups.length > 0}
+                    <span class="setup-count-badge">{game.setups.length}</span>
+                  {/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {:else}
+      <button class="show-games-btn" on:click={() => showGamesColumn = true} title="Show games column">
+        ▶
+      </button>
+    {/if}
 
     {#if showSetupList && selectedGame}
       <div class="setup-list">
-        <h2>Setups for {selectedGame.name}</h2>
+        <div class="setup-header">
+          <h2>Setups for {selectedGame.name}</h2>
+          <button class="toggle-column-btn" on:click={() => showSetupList = false} title="Hide setups column">
+            ◀
+          </button>
+        </div>
         {#if selectedGame.setups && selectedGame.setups.length > 0}
           <ul class="setups">
             {#each selectedGame.setups as setup}
@@ -652,14 +674,36 @@
       {:else if selectedGame}
         <!-- GAME DETAILS VIEW -->
         <div class="game-header">
-          <h2>{selectedGame.name}</h2>
+          <div class="game-title-row">
+            {#if !showSetupList && selectedGame.setups && selectedGame.setups.length > 0}
+              <button class="show-setups-btn" on:click={() => showSetupList = true} title="Show setups column">
+                ▶
+              </button>
+            {/if}
+            <h2>{selectedGame.name}</h2>
+          </div>
 
           {#if selectedEnvironmentIndex !== null || selectedHeaderKeys.length > 0}
             <div class="selection-summary-inline">
               <div class="selection-info">
                 {#if selectedEnvironmentIndex !== null}
-                  <span class="selection-label">URL:</span>
-                  <span class="selection-value">{selectedGame.environments[selectedEnvironmentIndex].url}</span>
+                  <div class="url-with-headers">
+                    <div>
+                      <span class="selection-label">URL:</span>
+                      <span class="selection-value">{selectedGame.environments[selectedEnvironmentIndex].url}</span>
+                    </div>
+                    {#if selectedHeaderKeys.length > 0}
+                      <div class="headers-preview">
+                        <span class="selection-label">Headers:</span>
+                        {#each selectedHeaderKeys as headerKey, i}
+                          {@const headerValue = selectedGame.headers?.[headerKey] || selectedGame.staticHeaders?.[headerKey] || ''}
+                          <span class="header-tag">
+                            {headerKey}: {headerValue}
+                          </span>
+                        {/each}
+                      </div>
+                    {/if}
+                  </div>
                 {/if}
               </div>
               <div class="header-buttons">
@@ -921,15 +965,55 @@
     min-height: 500px;
   }
 
+  .content.no-games-column {
+    grid-template-columns: auto auto 1fr;
+  }
+
   .sidebar {
     border-right: 1px solid #e0e0e0;
     padding-right: 10px;
   }
 
+  .sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
   .sidebar h2 {
     font-size: 16px;
-    margin-bottom: 8px;
+    margin: 0;
     color: white;
+  }
+
+  .toggle-column-btn {
+    padding: 2px 8px;
+    background: #6c757d;
+    color: white;
+    font-size: 14px;
+    min-width: auto;
+    border-radius: 3px;
+  }
+
+  .toggle-column-btn:hover {
+    background: #5a6268;
+  }
+
+  .show-games-btn {
+    padding: 8px 10px;
+    background: #007bff;
+    color: white;
+    font-size: 16px;
+    min-width: auto;
+    border-radius: 3px;
+    position: sticky;
+    top: 10px;
+    align-self: start;
+  }
+
+  .show-games-btn:hover {
+    background: #0056b3;
   }
 
   .game-list {
@@ -1088,10 +1172,29 @@
     gap: 15px;
   }
 
+  .game-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
   .game-header h2 {
     margin: 0;
     font-size: 18px;
-    flex-shrink: 0;
+  }
+
+  .show-setups-btn {
+    padding: 4px 8px;
+    background: #007bff;
+    color: white;
+    font-size: 14px;
+    min-width: auto;
+    border-radius: 3px;
+  }
+
+  .show-setups-btn:hover {
+    background: #0056b3;
   }
 
   .header-buttons {
@@ -1128,6 +1231,30 @@
 
   .selection-value {
     color: #0066cc;
+    font-weight: 500;
+  }
+
+  .url-with-headers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+  }
+
+  .headers-preview {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .header-tag {
+    background: #fff;
+    border: 1px solid #28a745;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #333;
     font-weight: 500;
   }
 
@@ -1332,9 +1459,16 @@
     max-width: 250px;
   }
 
+  .setup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
   .setup-list h2 {
     font-size: 14px;
-    margin-bottom: 8px;
+    margin: 0;
     color: white;
   }
 
