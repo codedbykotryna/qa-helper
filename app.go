@@ -20,6 +20,13 @@ type Environment struct {
 	URL  string `json:"url"`  // The actual URL
 }
 
+// QueryParam represents a query parameter with ordering
+type QueryParam struct {
+	Key   string `json:"key"`   // Parameter key
+	Value string `json:"value"` // Parameter value
+	Order int    `json:"order"` // Order number for sorting
+}
+
 // Config represents the entire configuration - all games
 type Config struct {
 	Games []Game `json:"games"` // List of all games
@@ -30,21 +37,18 @@ type Setup struct {
 	ID                      string   `json:"id"`                      // Unique ID for the setup
 	Name                    string   `json:"name"`                    // Setup name (e.g., "Dev Testing")
 	SelectedEnvironmentName string   `json:"selectedEnvironmentName"` // Name of selected environment
-	SelectedHeaderKeys      []string `json:"selectedHeaderKeys"`      // List of selected header keys (kept for backward compatibility)
 	SelectedQueryParamKeys  []string `json:"selectedQueryParamKeys"`  // List of selected query param keys
 }
 
 // Game represents one game with all its environments and settings
 type Game struct {
-	ID                 string            `json:"id"`                 // Unique ID for the game
-	Name               string            `json:"name"`               // Game name (e.g., "Wheel of Fortune")
-	Environments       []Environment     `json:"environments"`       // List of URLs (local, staging, prod)
-	Headers            map[string]string `json:"headers"`            // HTTP headers (kept for backward compatibility)
-	StaticHeaders      map[string]string `json:"staticHeaders"`      // Static headers (kept for backward compatibility)
-	QueryParams        map[string]string `json:"queryParams"`        // Query parameters (key-value pairs) - environment-specific
-	StaticQueryParams  map[string]string `json:"staticQueryParams"`  // Static query params that apply to all environments
-	Browsers           []string          `json:"browsers"`           // Which browsers to open (chrome, firefox, etc)
-	Setups             []Setup           `json:"setups"`             // Saved setup configurations
+	ID                string        `json:"id"`                // Unique ID for the game
+	Name              string        `json:"name"`              // Game name (e.g., "Wheel of Fortune")
+	Environments      []Environment `json:"environments"`      // List of URLs (local, staging, prod)
+	QueryParams       []QueryParam  `json:"queryParams"`       // Query parameters as array with ordering
+	StaticQueryParams []QueryParam  `json:"staticQueryParams"` // Static query params as array with ordering
+	Browsers          []string      `json:"browsers"`          // Which browsers to open (chrome, firefox, etc)
+	Setups            []Setup       `json:"setups"`            // Saved setup configurations
 }
 
 // NewApp creates a new App application struct
@@ -135,9 +139,9 @@ func (a *App) TestConfig() string {
 			{Name: "Local", URL: "http://localhost:3000/wheel"},
 			{Name: "Staging", URL: "https://staging.betgames.tv/wheel"},
 		},
-		Headers: map[string]string{
-			"Partner-ID": "12345",
-			"Auth-Token": "secret-token",
+		QueryParams: []QueryParam{
+			{Key: "partner", Value: "12345", Order: 1},
+			{Key: "token", Value: "secret-token", Order: 2},
 		},
 		Browsers: []string{"chrome"},
 	}
@@ -146,7 +150,6 @@ func (a *App) TestConfig() string {
 		Games: []Game{testGame},
 	}
 
-	// Remove the & here
 	err := a.SaveConfig(config)
 	if err != nil {
 		return "Error saving: " + err.Error()
@@ -169,11 +172,11 @@ func (a *App) OpenURL(url string, browser string) error {
 		// Windows browser commands
 		switch browser {
 		case "chrome":
-			cmd = exec.Command("cmd", "/c", "start", "chrome", url)
+			cmd = exec.Command("cmd", "/c", "start", "", "chrome", "\""+url+"\"")
 		case "firefox":
-			cmd = exec.Command("cmd", "/c", "start", "firefox", url)
+			cmd = exec.Command("cmd", "/c", "start", "firefox", "\""+url+"\"")
 		case "edge":
-			cmd = exec.Command("cmd", "/c", "start", "msedge", url)
+			cmd = exec.Command("cmd", "/c", "start", "msedge", "\""+url+"\"")
 		case "safari":
 			// Safari is not available on Windows
 			return fmt.Errorf("Safari is not available on Windows")
@@ -185,16 +188,16 @@ func (a *App) OpenURL(url string, browser string) error {
 		// macOS browser commands
 		switch browser {
 		case "chrome":
-			cmd = exec.Command("open", "-a", "Google Chrome", url)
+			cmd = exec.Command("open", "-a", "Google Chrome", "\""+url+"\"")
 		case "firefox":
-			cmd = exec.Command("open", "-a", "Firefox", url)
+			cmd = exec.Command("open", "-a", "Firefox", "\""+url+"\"")
 		case "edge":
-			cmd = exec.Command("open", "-a", "Microsoft Edge", url)
+			cmd = exec.Command("open", "-a", "Microsoft Edge", "\""+url+"\"")
 		case "safari":
-			cmd = exec.Command("open", "-a", "Safari", url)
+			cmd = exec.Command("open", "-a", "Safari", "\""+url+"\"")
 		default:
 			// Default to system default browser
-			cmd = exec.Command("open", url)
+			cmd = exec.Command("open", "\""+url+"\"")
 		}
 	case "linux":
 		// Linux browser commands

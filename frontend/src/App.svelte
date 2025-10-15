@@ -28,12 +28,15 @@
   let showQRCode = false;
   let qrCodeDataURL = '';
 
+  // Browser selection for opening URLs
+  let selectedBrowser = 'chrome';
+
   // Form data for new game
   let newGame = {
     name: '',
     environments: [{ name: 'Local', url: '' }],
-    queryParams: {},
-    staticQueryParams: {},
+    queryParams: [],
+    staticQueryParams: [],
     browsers: ['chrome']
   };
 
@@ -42,6 +45,10 @@
   let queryParamValue = '';
   let staticQueryParamKey = '';
   let staticQueryParamValue = '';
+
+  // For drag and drop
+  let draggedParam = null;
+  let dragOverParam = null;
 
   // Load config when app starts
   onMount(async () => {
@@ -72,28 +79,128 @@
 
   function addQueryParam() {
     if (queryParamKey && queryParamValue) {
-      newGame.queryParams = { ...newGame.queryParams, [queryParamKey]: queryParamValue };
+      // Auto-assign the next order number across ALL parameters (query + static)
+      const allOrders = [
+        ...newGame.queryParams.map(p => p.order || 0),
+        ...newGame.staticQueryParams.map(p => p.order || 0)
+      ];
+      const maxOrder = allOrders.length > 0 ? Math.max(...allOrders) : 0;
+      newGame.queryParams = [...newGame.queryParams, {
+        key: queryParamKey,
+        value: queryParamValue,
+        order: maxOrder + 1
+      }];
       queryParamKey = '';
       queryParamValue = '';
     }
   }
 
-  function removeQueryParam(key) {
-    const { [key]: _, ...rest } = newGame.queryParams;
-    newGame.queryParams = rest;
+  function removeQueryParam(index) {
+    newGame.queryParams = newGame.queryParams.filter((_, i) => i !== index);
+  }
+
+  function updateQueryParamOrder(index, newOrder) {
+    const orderNum = parseInt(newOrder);
+    if (isNaN(orderNum) || orderNum < 1) return;
+
+    const currentParam = newGame.queryParams[index];
+    const oldOrder = currentParam.order;
+
+    // If order didn't change, do nothing
+    if (oldOrder === orderNum) return;
+
+    // Set the new order for this param
+    currentParam.order = orderNum;
+
+    // Collect all params (query + static) with their keys
+    const allParams = [
+      ...newGame.queryParams.map(p => ({ ...p, type: 'query' })),
+      ...newGame.staticQueryParams.map(p => ({ ...p, type: 'static' }))
+    ];
+
+    // Sort by order and renumber sequentially
+    allParams.sort((a, b) => a.order - b.order);
+    allParams.forEach((param, idx) => {
+      const newOrderNum = idx + 1;
+      if (param.type === 'query') {
+        const queryParamIndex = newGame.queryParams.findIndex(p => p.key === param.key);
+        if (queryParamIndex !== -1) {
+          newGame.queryParams[queryParamIndex].order = newOrderNum;
+        }
+      } else {
+        const staticParamIndex = newGame.staticQueryParams.findIndex(p => p.key === param.key);
+        if (staticParamIndex !== -1) {
+          newGame.staticQueryParams[staticParamIndex].order = newOrderNum;
+        }
+      }
+    });
+
+    // Trigger reactivity
+    newGame.queryParams = [...newGame.queryParams];
+    newGame.staticQueryParams = [...newGame.staticQueryParams];
   }
 
   function addStaticQueryParam() {
     if (staticQueryParamKey && staticQueryParamValue) {
-      newGame.staticQueryParams = { ...newGame.staticQueryParams, [staticQueryParamKey]: staticQueryParamValue };
+      // Auto-assign the next order number across ALL parameters (query + static)
+      const allOrders = [
+        ...newGame.queryParams.map(p => p.order || 0),
+        ...newGame.staticQueryParams.map(p => p.order || 0)
+      ];
+      const maxOrder = allOrders.length > 0 ? Math.max(...allOrders) : 0;
+      newGame.staticQueryParams = [...newGame.staticQueryParams, {
+        key: staticQueryParamKey,
+        value: staticQueryParamValue,
+        order: maxOrder + 1
+      }];
       staticQueryParamKey = '';
       staticQueryParamValue = '';
     }
   }
 
-  function removeStaticQueryParam(key) {
-    const { [key]: _, ...rest } = newGame.staticQueryParams;
-    newGame.staticQueryParams = rest;
+  function removeStaticQueryParam(index) {
+    newGame.staticQueryParams = newGame.staticQueryParams.filter((_, i) => i !== index);
+  }
+
+  function updateStaticQueryParamOrder(index, newOrder) {
+    const orderNum = parseInt(newOrder);
+    if (isNaN(orderNum) || orderNum < 1) return;
+
+    const currentParam = newGame.staticQueryParams[index];
+    const oldOrder = currentParam.order;
+
+    // If order didn't change, do nothing
+    if (oldOrder === orderNum) return;
+
+    // Set the new order for this param
+    currentParam.order = orderNum;
+
+    // Collect all params (query + static) with their keys
+    const allParams = [
+      ...newGame.queryParams.map(p => ({ ...p, type: 'query' })),
+      ...newGame.staticQueryParams.map(p => ({ ...p, type: 'static' }))
+    ];
+
+    // Sort by order and renumber sequentially
+    allParams.sort((a, b) => a.order - b.order);
+    allParams.forEach((param, idx) => {
+      const newOrderNum = idx + 1;
+      if (param.type === 'query') {
+        const queryParamIndex = newGame.queryParams.findIndex(p => p.key === param.key);
+        if (queryParamIndex !== -1) {
+          newGame.queryParams[queryParamIndex].order = newOrderNum;
+        }
+      } else {
+        const staticParamIndex = newGame.staticQueryParams.findIndex(p => p.key === param.key);
+        if (staticParamIndex !== -1) {
+          newGame.staticQueryParams[staticParamIndex].order = newOrderNum;
+        }
+      }
+    });
+
+    // Trigger reactivity
+    newGame.queryParams = [...newGame.queryParams];
+    newGame.staticQueryParams = [...newGame.staticQueryParams];
   }
 
   async function saveNewGame() {
@@ -139,8 +246,8 @@
     newGame = {
       name: '',
       environments: [{ name: 'Local', url: '' }],
-      queryParams: {},
-      staticQueryParams: {},
+      queryParams: [],
+      staticQueryParams: [],
       browsers: ['chrome']
     };
     queryParamKey = '';
@@ -171,7 +278,7 @@
 
     // Show confirmation dialog
     const confirmed = confirm(
-      `Are you sure you want to delete "${gameToDelete.name}"?\n\n` +
+      `Are you sure you want to delete "${gameToDelete.name}"\n\n` +
       `This will permanently remove the game and all its configurations.\n\n` +
       `This action cannot be undone.`
     );
@@ -200,11 +307,43 @@
   function startEdit(game) {
     editMode = true;
     editingGameId = game.id;
+
+    // Convert old object format to array format for backward compatibility
+    let queryParams = game.queryParams || game.headers || [];
+    if (!Array.isArray(queryParams)) {
+      queryParams = Object.entries(queryParams).map(([key, value], index) => ({
+        key,
+        value,
+        order: index + 1
+      }));
+    } else {
+      // Ensure all params have order numbers
+      queryParams = queryParams.map((p, index) => ({
+        ...p,
+        order: p.order || index + 1
+      }));
+    }
+
+    let staticQueryParams = game.staticQueryParams || game.staticHeaders || [];
+    if (!Array.isArray(staticQueryParams)) {
+      staticQueryParams = Object.entries(staticQueryParams).map(([key, value], index) => ({
+        key,
+        value,
+        order: index + 1
+      }));
+    } else {
+      // Ensure all params have order numbers
+      staticQueryParams = staticQueryParams.map((p, index) => ({
+        ...p,
+        order: p.order || index + 1
+      }));
+    }
+
     newGame = {
       name: game.name,
       environments: JSON.parse(JSON.stringify(game.environments)),
-      queryParams: { ...(game.queryParams || game.headers || {}) },
-      staticQueryParams: { ...(game.staticQueryParams || game.staticHeaders || {}) },
+      queryParams: JSON.parse(JSON.stringify(queryParams)),
+      staticQueryParams: JSON.parse(JSON.stringify(staticQueryParams)),
       browsers: [...game.browsers]
     };
     showAddForm = true;
@@ -223,8 +362,16 @@
 
     // Find the game being edited to compare static params
     const oldGame = games.find(g => g.id === editingGameId);
-    const oldStaticParams = Object.keys(oldGame?.staticQueryParams || oldGame?.staticHeaders || {});
-    const newStaticParams = Object.keys(newGame.staticQueryParams);
+
+    // Convert old static params to array if needed
+    let oldStaticParams = oldGame?.staticQueryParams || oldGame?.staticHeaders || [];
+    if (!Array.isArray(oldStaticParams)) {
+      oldStaticParams = Object.keys(oldStaticParams);
+    } else {
+      oldStaticParams = oldStaticParams.map(p => p.key);
+    }
+
+    const newStaticParams = newGame.staticQueryParams.map(p => p.key);
 
     // Find newly added static query parameters
     const addedStaticParams = newStaticParams.filter(key => !oldStaticParams.includes(key));
@@ -315,22 +462,58 @@
       return baseUrl;
     }
 
-    // Collect selected query parameters
-    const params = [];
-    queryParamKeys.forEach(key => {
-      const value = selectedGame.queryParams?.[key] || selectedGame.staticQueryParams?.[key] || '';
-      if (value) {
-        params.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
-      }
-    });
+    // Collect all params with their order numbers
+    const allParams = [];
+    const queryParams = selectedGame.queryParams || selectedGame.headers || [];
+    const staticQueryParams = selectedGame.staticQueryParams || selectedGame.staticHeaders || [];
+
+    // Process query params
+    if (Array.isArray(queryParams)) {
+      queryParams.forEach(p => {
+        if (queryParamKeys.includes(p.key)) {
+          allParams.push({ key: p.key, value: p.value, order: p.order || 999 });
+        }
+      });
+    } else {
+      Object.entries(queryParams).forEach(([key, value], index) => {
+        if (queryParamKeys.includes(key)) {
+          allParams.push({ key, value, order: index + 1 });
+        }
+      });
+    }
+
+    // Process static query params
+    if (Array.isArray(staticQueryParams)) {
+      staticQueryParams.forEach(p => {
+        if (queryParamKeys.includes(p.key)) {
+          allParams.push({ key: p.key, value: p.value, order: p.order || 999 });
+        }
+      });
+    } else {
+      Object.entries(staticQueryParams).forEach(([key, value], index) => {
+        if (queryParamKeys.includes(key)) {
+          allParams.push({ key, value, order: index + 1 });
+        }
+      });
+    }
+
+    // Sort by order number
+    allParams.sort((a, b) => a.order - b.order);
+
+    // Build query string
+    const params = allParams
+      .filter(p => p.value)
+      .map(p => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`);
 
     if (params.length === 0) {
       return baseUrl;
     }
 
     // Check if URL already has query parameters
-    const separator = baseUrl.includes('?') ? '&' : '?';
-    return `${baseUrl}${separator}${params.join('&')}`;
+    if (!baseUrl.endsWith('/')) {
+      baseUrl += '/';
+    }
+    return `${baseUrl}${params.join('&')}`;
   }
 
   function openSelectedEnvironmentWithHeaders() {
@@ -340,11 +523,10 @@
     }
 
     const env = selectedGame.environments[selectedEnvironmentIndex];
-    const browser = selectedGame.browsers[0] || 'chrome';
 
     // Build URL with selected query parameters
     const urlWithParams = buildURLWithQueryParams(env.url, selectedQueryParamKeys);
-    openURL(urlWithParams, browser);
+    openURL(urlWithParams, selectedBrowser);
 
     // Log selected query params for reference
     if (selectedQueryParamKeys.length > 0) {
@@ -378,7 +560,12 @@
 
     // Auto-select all static query params
     if (selectedGame.staticQueryParams || selectedGame.staticHeaders) {
-      selectedQueryParamKeys = Object.keys(selectedGame.staticQueryParams || selectedGame.staticHeaders || {});
+      const staticParams = selectedGame.staticQueryParams || selectedGame.staticHeaders || [];
+      if (Array.isArray(staticParams)) {
+        selectedQueryParamKeys = staticParams.map(p => p.key);
+      } else {
+        selectedQueryParamKeys = Object.keys(staticParams);
+      }
     } else {
       selectedQueryParamKeys = [];
     }
@@ -504,14 +691,7 @@
 
   function toggleStaticQueryParamSelection(key) {
     if (selectedQueryParamKeys.includes(key)) {
-      // Warning when trying to uncheck a static query param
-      const confirmed = confirm(
-        `WARNING: "${key}" is a static query parameter meant to be applied to ALL environments.\n\n` +
-        `Are you sure you want to uncheck it? This may cause issues if this parameter is required.`
-      );
-      if (confirmed) {
-        selectedQueryParamKeys = selectedQueryParamKeys.filter(k => k !== key);
-      }
+      selectedQueryParamKeys = selectedQueryParamKeys.filter(k => k !== key);
     } else {
       selectedQueryParamKeys = [...selectedQueryParamKeys, key];
     }
@@ -541,6 +721,61 @@
       console.error('Error generating QR code:', error);
       alert('Error generating QR code: ' + error);
     }
+  }
+
+  // Drag and drop handlers
+  function handleDragStart(param) {
+    draggedParam = param;
+  }
+
+  function handleDragOver(e, param) {
+    e.preventDefault();
+    dragOverParam = param;
+  }
+
+  function handleDragEnd() {
+    if (!draggedParam || !dragOverParam || draggedParam.key === dragOverParam.key) {
+      draggedParam = null;
+      dragOverParam = null;
+      return;
+    }
+
+    // Swap the order numbers
+    const draggedOrder = draggedParam.order;
+    const draggedOverOrder = dragOverParam.order;
+
+    // Find and update the dragged param
+    if (draggedParam.type === 'query') {
+      const draggedIndex = newGame.queryParams.findIndex(p => p.key === draggedParam.key);
+      if (draggedIndex !== -1) {
+        newGame.queryParams[draggedIndex].order = draggedOverOrder;
+      }
+    } else {
+      const draggedIndex = newGame.staticQueryParams.findIndex(p => p.key === draggedParam.key);
+      if (draggedIndex !== -1) {
+        newGame.staticQueryParams[draggedIndex].order = draggedOverOrder;
+      }
+    }
+
+    // Find and update the target param
+    if (dragOverParam.type === 'query') {
+      const targetIndex = newGame.queryParams.findIndex(p => p.key === dragOverParam.key);
+      if (targetIndex !== -1) {
+        newGame.queryParams[targetIndex].order = draggedOrder;
+      }
+    } else {
+      const targetIndex = newGame.staticQueryParams.findIndex(p => p.key === dragOverParam.key);
+      if (targetIndex !== -1) {
+        newGame.staticQueryParams[targetIndex].order = draggedOrder;
+      }
+    }
+
+    // Trigger reactivity
+    newGame.queryParams = [...newGame.queryParams];
+    newGame.staticQueryParams = [...newGame.staticQueryParams];
+
+    draggedParam = null;
+    dragOverParam = null;
   }
 </script>
 
@@ -659,7 +894,7 @@
           </div>
 
           <div class="form-group">
-            <label>Query Parameters (Optional)</label>
+            <label>Query Parameters (Environment-Specific)</label>
             <div class="header-input">
               <input
                 type="text"
@@ -677,23 +912,6 @@
                 Add
               </button>
             </div>
-
-            {#if Object.keys(newGame.queryParams).length > 0}
-              <div class="headers-list">
-                {#each Object.entries(newGame.queryParams) as [key, value]}
-                  <div class="header-item">
-                    <span><strong>{key}:</strong> {value}</span>
-                    <button
-                      type="button"
-                      class="btn-danger small-btn"
-                      on:click={() => removeQueryParam(key)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
           </div>
 
           <div class="form-group">
@@ -715,34 +933,64 @@
                 Add
               </button>
             </div>
+          </div>
 
-            {#if Object.keys(newGame.staticQueryParams).length > 0}
+          {#if newGame.queryParams.length > 0 || newGame.staticQueryParams.length > 0}
+            <div class="form-group">
+              <label>All Parameters (Ordered)</label>
               <div class="headers-list">
-                {#each Object.entries(newGame.staticQueryParams) as [key, value]}
-                  <div class="header-item">
-                    <span><strong>{key}:</strong> {value}</span>
+                {#each [...newGame.queryParams.map(p => ({...p, type: 'query'})), ...newGame.staticQueryParams.map(p => ({...p, type: 'static'}))].sort((a, b) => a.order - b.order) as param}
+                  <div
+                    class="header-item"
+                    class:static-param-highlight={param.type === 'static'}
+                    class:dragging={draggedParam && draggedParam.key === param.key}
+                    class:drag-over={dragOverParam && dragOverParam.key === param.key}
+                    draggable="true"
+                    on:dragstart={() => handleDragStart(param)}
+                    on:dragover={(e) => handleDragOver(e, param)}
+                    on:dragend={handleDragEnd}
+                  >
+                    <div class="order-input-group">
+                      <label class="order-label">#</label>
+                      <input
+                        type="number"
+                        min="1"
+                        class="order-input"
+                        value={param.order}
+                        on:input={(e) => {
+                          if (param.type === 'query') {
+                            updateQueryParamOrder(newGame.queryParams.findIndex(p => p.key === param.key), e.target.value);
+                          } else {
+                            updateStaticQueryParamOrder(newGame.staticQueryParams.findIndex(p => p.key === param.key), e.target.value);
+                          }
+                        }}
+                        title="Order number"
+                      />
+                    </div>
+                    <span class="param-text">
+                      <strong>{param.key}:</strong> {param.value}
+                      {#if param.type === 'static'}
+                        <span class="param-badge">Static</span>
+                      {/if}
+                    </span>
                     <button
                       type="button"
                       class="btn-danger small-btn"
-                      on:click={() => removeStaticQueryParam(key)}
+                      on:click={() => {
+                        if (param.type === 'query') {
+                          removeQueryParam(newGame.queryParams.findIndex(p => p.key === param.key));
+                        } else {
+                          removeStaticQueryParam(newGame.staticQueryParams.findIndex(p => p.key === param.key));
+                        }
+                      }}
                     >
                       ×
                     </button>
                   </div>
                 {/each}
               </div>
-            {/if}
-          </div>
-
-          <div class="form-group">
-            <label>Browser</label>
-            <select bind:value={newGame.browsers[0]}>
-              <option value="chrome">Chrome</option>
-              <option value="firefox">Firefox</option>
-              <option value="edge">Edge</option>
-              <option value="safari">Safari</option>
-            </select>
-          </div>
+            </div>
+          {/if}
 
           <div class="form-actions">
             <button type="button" class="btn-primary" on:click={editMode ? updateGame : saveNewGame}>
@@ -779,13 +1027,21 @@
                 {/if}
               </div>
               <div class="header-buttons">
-                <button
-                  class="btn-primary"
-                  on:click={openSelectedEnvironmentWithHeaders}
-                  disabled={selectedEnvironmentIndex === null}
-                >
-                  Open
-                </button>
+                <div class="browser-open-group">
+                  <select bind:value={selectedBrowser} class="browser-dropdown">
+                    <option value="chrome">Chrome</option>
+                    <option value="firefox">Firefox</option>
+                    <option value="edge">Edge</option>
+                    <option value="safari">Safari</option>
+                  </select>
+                  <button
+                    class="btn-primary"
+                    on:click={openSelectedEnvironmentWithHeaders}
+                    disabled={selectedEnvironmentIndex === null}
+                  >
+                    Open in
+                  </button>
+                </div>
                 <button
                   class="btn-secondary"
                   on:click={generateQRCode}
@@ -855,14 +1111,20 @@
                   >
                     Copy
                   </button>
+                  <select bind:value={selectedBrowser} class="browser-dropdown-small">
+                    <option value="chrome">Chrome</option>
+                    <option value="firefox">Firefox</option>
+                    <option value="edge">Edge</option>
+                    <option value="safari">Safari</option>
+                  </select>
                   <button
                     class="btn-open"
                     on:click={() => {
                       const urlToOpen = selectedEnvironmentIndex === index ? buildURLWithQueryParams(env.url, selectedQueryParamKeys) : env.url;
-                      openURL(urlToOpen, selectedGame.browsers[0] || 'chrome');
+                      openURL(urlToOpen, selectedBrowser);
                     }}
                   >
-                    Open
+                    Open in
                   </button>
                 </div>
               </li>
@@ -872,24 +1134,30 @@
 
         <section>
           <h3>Query Parameters (Environment-Specific - Select Multiple)</h3>
-          {#if (selectedGame.queryParams && Object.keys(selectedGame.queryParams).length > 0) || (selectedGame.headers && Object.keys(selectedGame.headers).length > 0)}
+          {#if (() => {
+            const params = selectedGame.queryParams || selectedGame.headers || [];
+            return Array.isArray(params) ? params.length > 0 : Object.keys(params).length > 0;
+          })()}
             <ul class="env-list">
-              {#each Object.entries(selectedGame.queryParams || selectedGame.headers || {}) as [key, value]}
-                <li class="env-item" class:selected={selectedQueryParamKeys.includes(key)}>
+              {#each (() => {
+                const params = selectedGame.queryParams || selectedGame.headers || [];
+                return Array.isArray(params) ? params : Object.entries(params).map(([key, value]) => ({ key, value }));
+              })() as param}
+                <li class="env-item" class:selected={selectedQueryParamKeys.includes(param.key)}>
                   <label class="checkbox-container">
                     <input
                       type="checkbox"
-                      checked={selectedQueryParamKeys.includes(key)}
-                      on:change={() => toggleQueryParamSelection(key)}
+                      checked={selectedQueryParamKeys.includes(param.key)}
+                      on:change={() => toggleQueryParamSelection(param.key)}
                     />
                     <div class="env-info-checkbox">
-                      <strong>{key}:</strong>
-                      <span class="env-url">{value}</span>
+                      <strong>{param.key}:</strong>
+                      <span class="env-url">{param.value}</span>
                     </div>
                   </label>
                   <button
                     class="btn-copy"
-                    on:click={() => copyToClipboard(value)}
+                    on:click={() => copyToClipboard(param.value)}
                     title="Copy value to clipboard"
                   >
                     Copy
@@ -905,27 +1173,33 @@
         <section>
           <h3>Static Query Parameters (Always Applied - Auto-Selected)</h3>
           <p class="static-header-info">⚠️ Static query parameters are automatically checked and apply to ALL environments. Uncheck only if necessary.</p>
-          {#if (selectedGame.staticQueryParams && Object.keys(selectedGame.staticQueryParams).length > 0) || (selectedGame.staticHeaders && Object.keys(selectedGame.staticHeaders).length > 0)}
+          {#if (() => {
+            const params = selectedGame.staticQueryParams || selectedGame.staticHeaders || [];
+            return Array.isArray(params) ? params.length > 0 : Object.keys(params).length > 0;
+          })()}
             <ul class="env-list">
-              {#each Object.entries(selectedGame.staticQueryParams || selectedGame.staticHeaders || {}) as [key, value]}
-                <li class="env-item static-header-item" class:selected={selectedQueryParamKeys.includes(key)}>
+              {#each (() => {
+                const params = selectedGame.staticQueryParams || selectedGame.staticHeaders || [];
+                return Array.isArray(params) ? params : Object.entries(params).map(([key, value]) => ({ key, value }));
+              })() as param}
+                <li class="env-item static-header-item" class:selected={selectedQueryParamKeys.includes(param.key)}>
                   <label class="checkbox-container">
                     <input
                       type="checkbox"
-                      checked={selectedQueryParamKeys.includes(key)}
-                      on:change={() => toggleStaticQueryParamSelection(key)}
+                      checked={selectedQueryParamKeys.includes(param.key)}
+                      on:change={() => toggleStaticQueryParamSelection(param.key)}
                     />
                     <div class="env-info-checkbox">
-                      <strong>{key}:</strong>
-                      <span class="env-url">{value}</span>
-                      {#if selectedQueryParamKeys.includes(key)}
+                      <strong>{param.key}:</strong>
+                      <span class="env-url">{param.value}</span>
+                      {#if selectedQueryParamKeys.includes(param.key)}
                         <span class="badge badge-success">✓ Active</span>
                       {/if}
                     </div>
                   </label>
                   <button
                     class="btn-copy"
-                    on:click={() => copyToClipboard(value)}
+                    on:click={() => copyToClipboard(param.value)}
                     title="Copy value to clipboard"
                   >
                     Copy
@@ -937,12 +1211,6 @@
             <p class="empty">No static query parameters configured</p>
           {/if}
         </section>
-
-        <section>
-          <h3>Browser</h3>
-          <p>{selectedGame.browsers.join(', ')}</p>
-        </section>
-
 
         <!-- Save Setup Dialog -->
         {#if showSaveSetupDialog}
@@ -1762,5 +2030,114 @@
     gap: 8px;
     flex-wrap: wrap;
     margin-top: 10px;
+  }
+
+  /* Browser selection dropdowns */
+  .browser-open-group {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .browser-dropdown {
+    padding: 8px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+    background: white;
+    color: #333;
+    cursor: pointer;
+    min-width: 100px;
+  }
+
+  .browser-dropdown:focus {
+    outline: none;
+    border-color: #007bff;
+  }
+
+  .browser-dropdown-small {
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 13px;
+    background: white;
+    color: #333;
+    cursor: pointer;
+    min-width: 90px;
+  }
+
+  .browser-dropdown-small:focus {
+    outline: none;
+    border-color: #007bff;
+  }
+
+  /* Order input */
+  .order-input-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 10px;
+  }
+
+  .order-label {
+    font-size: 12px;
+    color: #666;
+    font-weight: 600;
+  }
+
+  .order-input {
+    width: 50px;
+    padding: 4px 6px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .order-input:focus {
+    outline: none;
+    border-color: #007bff;
+  }
+
+  .param-text {
+    flex: 1;
+  }
+
+  /* Unified parameter list styling */
+  .static-param-highlight {
+    background: #fff8e1 !important;
+    border-left: 3px solid #ffc107;
+  }
+
+  .param-badge {
+    display: inline-block;
+    background: #ffc107;
+    color: #333;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 8px;
+    text-transform: uppercase;
+  }
+
+  /* Drag and drop styles */
+  .header-item[draggable="true"] {
+    cursor: grab;
+    transition: opacity 0.2s, border-top 0.2s;
+  }
+
+  .header-item[draggable="true"]:active {
+    cursor: grabbing;
+  }
+
+  .header-item.dragging {
+    opacity: 0.5;
+    cursor: grabbing;
+  }
+
+  .header-item.drag-over {
+    border-top: 3px solid #007bff;
+    padding-top: 5px;
   }
 </style>
