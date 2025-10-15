@@ -241,3 +241,32 @@ For issues or questions, please [create an issue](link-to-issues) or contact the
 - [Go Documentation](https://go.dev/doc/)
 - [Svelte Tutorial](https://svelte.dev/tutorial)
 - [Svelte Documentation](https://svelte.dev/docs)
+
+
+## 🍎 macOS Setup
+
+### One-Time Setup
+
+Run the setup script:
+```bash
+chmod +x mac-setup.sh
+./mac-setup.sh
+```
+
+Or install manually:
+1. Install [Homebrew](https://brew.sh)
+2. Install dependencies: `brew install go node`
+3. Install Wails: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+4. Install Xcode tools: `xcode-select --install`
+
+### Building
+```bash
+cd frontend && npm install && cd ..
+wails build
+open build/bin/betgames-qa-tool.app
+```
+
+### Development
+```bash
+wails dev
+```
