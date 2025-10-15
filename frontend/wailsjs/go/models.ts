@@ -5,6 +5,7 @@ export namespace main {
 	    name: string;
 	    selectedEnvironmentName: string;
 	    selectedHeaderKeys: string[];
+	    selectedQueryParamKeys: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Setup(source);
@@ -16,6 +17,7 @@ export namespace main {
 	        this.name = source["name"];
 	        this.selectedEnvironmentName = source["selectedEnvironmentName"];
 	        this.selectedHeaderKeys = source["selectedHeaderKeys"];
+	        this.selectedQueryParamKeys = source["selectedQueryParamKeys"];
 	    }
 	}
 	export class Environment {
@@ -38,6 +40,8 @@ export namespace main {
 	    environments: Environment[];
 	    headers: Record<string, string>;
 	    staticHeaders: Record<string, string>;
+	    queryParams: Record<string, string>;
+	    staticQueryParams: Record<string, string>;
 	    browsers: string[];
 	    setups: Setup[];
 	
@@ -52,6 +56,8 @@ export namespace main {
 	        this.environments = this.convertValues(source["environments"], Environment);
 	        this.headers = source["headers"];
 	        this.staticHeaders = source["staticHeaders"];
+	        this.queryParams = source["queryParams"];
+	        this.staticQueryParams = source["staticQueryParams"];
 	        this.browsers = source["browsers"];
 	        this.setups = this.convertValues(source["setups"], Setup);
 	    }

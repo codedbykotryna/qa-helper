@@ -30,18 +30,21 @@ type Setup struct {
 	ID                      string   `json:"id"`                      // Unique ID for the setup
 	Name                    string   `json:"name"`                    // Setup name (e.g., "Dev Testing")
 	SelectedEnvironmentName string   `json:"selectedEnvironmentName"` // Name of selected environment
-	SelectedHeaderKeys      []string `json:"selectedHeaderKeys"`      // List of selected header keys
+	SelectedHeaderKeys      []string `json:"selectedHeaderKeys"`      // List of selected header keys (kept for backward compatibility)
+	SelectedQueryParamKeys  []string `json:"selectedQueryParamKeys"`  // List of selected query param keys
 }
 
 // Game represents one game with all its environments and settings
 type Game struct {
-	ID            string            `json:"id"`            // Unique ID for the game
-	Name          string            `json:"name"`          // Game name (e.g., "Wheel of Fortune")
-	Environments  []Environment     `json:"environments"`  // List of URLs (local, staging, prod)
-	Headers       map[string]string `json:"headers"`       // HTTP headers (key-value pairs) - environment-specific
-	StaticHeaders map[string]string `json:"staticHeaders"` // Static headers that apply to all environments
-	Browsers      []string          `json:"browsers"`      // Which browsers to open (chrome, firefox, etc)
-	Setups        []Setup           `json:"setups"`        // Saved setup configurations
+	ID                 string            `json:"id"`                 // Unique ID for the game
+	Name               string            `json:"name"`               // Game name (e.g., "Wheel of Fortune")
+	Environments       []Environment     `json:"environments"`       // List of URLs (local, staging, prod)
+	Headers            map[string]string `json:"headers"`            // HTTP headers (kept for backward compatibility)
+	StaticHeaders      map[string]string `json:"staticHeaders"`      // Static headers (kept for backward compatibility)
+	QueryParams        map[string]string `json:"queryParams"`        // Query parameters (key-value pairs) - environment-specific
+	StaticQueryParams  map[string]string `json:"staticQueryParams"`  // Static query params that apply to all environments
+	Browsers           []string          `json:"browsers"`           // Which browsers to open (chrome, firefox, etc)
+	Setups             []Setup           `json:"setups"`             // Saved setup configurations
 }
 
 // NewApp creates a new App application struct

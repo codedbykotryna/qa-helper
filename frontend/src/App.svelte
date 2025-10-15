@@ -13,7 +13,7 @@
 
   // For checkbox selection
   let selectedEnvironmentIndex = null;
-  let selectedHeaderKeys = [];
+  let selectedQueryParamKeys = [];
 
   // For setup management
   let selectedSetup = null;
@@ -32,16 +32,16 @@
   let newGame = {
     name: '',
     environments: [{ name: 'Local', url: '' }],
-    headers: {},
-    staticHeaders: {},
+    queryParams: {},
+    staticQueryParams: {},
     browsers: ['chrome']
   };
 
-  // Temp variables for adding headers
-  let headerKey = '';
-  let headerValue = '';
-  let staticHeaderKey = '';
-  let staticHeaderValue = '';
+  // Temp variables for adding query parameters
+  let queryParamKey = '';
+  let queryParamValue = '';
+  let staticQueryParamKey = '';
+  let staticQueryParamValue = '';
 
   // Load config when app starts
   onMount(async () => {
@@ -70,30 +70,30 @@
     newGame.environments = newGame.environments.filter((_, i) => i !== index);
   }
 
-  function addHeader() {
-    if (headerKey && headerValue) {
-      newGame.headers = { ...newGame.headers, [headerKey]: headerValue };
-      headerKey = '';
-      headerValue = '';
+  function addQueryParam() {
+    if (queryParamKey && queryParamValue) {
+      newGame.queryParams = { ...newGame.queryParams, [queryParamKey]: queryParamValue };
+      queryParamKey = '';
+      queryParamValue = '';
     }
   }
 
-  function removeHeader(key) {
-    const { [key]: _, ...rest } = newGame.headers;
-    newGame.headers = rest;
+  function removeQueryParam(key) {
+    const { [key]: _, ...rest } = newGame.queryParams;
+    newGame.queryParams = rest;
   }
 
-  function addStaticHeader() {
-    if (staticHeaderKey && staticHeaderValue) {
-      newGame.staticHeaders = { ...newGame.staticHeaders, [staticHeaderKey]: staticHeaderValue };
-      staticHeaderKey = '';
-      staticHeaderValue = '';
+  function addStaticQueryParam() {
+    if (staticQueryParamKey && staticQueryParamValue) {
+      newGame.staticQueryParams = { ...newGame.staticQueryParams, [staticQueryParamKey]: staticQueryParamValue };
+      staticQueryParamKey = '';
+      staticQueryParamValue = '';
     }
   }
 
-  function removeStaticHeader(key) {
-    const { [key]: _, ...rest } = newGame.staticHeaders;
-    newGame.staticHeaders = rest;
+  function removeStaticQueryParam(key) {
+    const { [key]: _, ...rest } = newGame.staticQueryParams;
+    newGame.staticQueryParams = rest;
   }
 
   async function saveNewGame() {
@@ -113,8 +113,8 @@
       id: generateId(),
       name: newGame.name.trim(),
       environments: newGame.environments.filter(env => env.name && env.url),
-      headers: newGame.headers,
-      staticHeaders: newGame.staticHeaders,
+      queryParams: newGame.queryParams,
+      staticQueryParams: newGame.staticQueryParams,
       browsers: newGame.browsers
     };
 
@@ -139,14 +139,14 @@
     newGame = {
       name: '',
       environments: [{ name: 'Local', url: '' }],
-      headers: {},
-      staticHeaders: {},
+      queryParams: {},
+      staticQueryParams: {},
       browsers: ['chrome']
     };
-    headerKey = '';
-    headerValue = '';
-    staticHeaderKey = '';
-    staticHeaderValue = '';
+    queryParamKey = '';
+    queryParamValue = '';
+    staticQueryParamKey = '';
+    staticQueryParamValue = '';
   }
 
   function cancelAdd() {
@@ -203,8 +203,8 @@
     newGame = {
       name: game.name,
       environments: JSON.parse(JSON.stringify(game.environments)),
-      headers: { ...game.headers },
-      staticHeaders: { ...(game.staticHeaders || {}) },
+      queryParams: { ...(game.queryParams || game.headers || {}) },
+      staticQueryParams: { ...(game.staticQueryParams || game.staticHeaders || {}) },
       browsers: [...game.browsers]
     };
     showAddForm = true;
@@ -221,16 +221,39 @@
       return;
     }
 
+    // Find the game being edited to compare static params
+    const oldGame = games.find(g => g.id === editingGameId);
+    const oldStaticParams = Object.keys(oldGame?.staticQueryParams || oldGame?.staticHeaders || {});
+    const newStaticParams = Object.keys(newGame.staticQueryParams);
+
+    // Find newly added static query parameters
+    const addedStaticParams = newStaticParams.filter(key => !oldStaticParams.includes(key));
+
     // Update the game
     games = games.map(g => {
       if (g.id === editingGameId) {
+        let updatedSetups = g.setups || [];
+
+        // If there are new static parameters, add them to all setups
+        if (addedStaticParams.length > 0 && updatedSetups.length > 0) {
+          updatedSetups = updatedSetups.map(setup => {
+            const existingParams = setup.selectedQueryParamKeys || setup.selectedHeaderKeys || [];
+            const updatedParams = [...new Set([...existingParams, ...addedStaticParams])];
+            return {
+              ...setup,
+              selectedQueryParamKeys: updatedParams
+            };
+          });
+        }
+
         return {
-          id: g.id,
+          ...g, // Preserve all existing properties including setups
           name: newGame.name.trim(),
           environments: newGame.environments.filter(env => env.name && env.url),
-          headers: newGame.headers,
-          staticHeaders: newGame.staticHeaders,
-          browsers: newGame.browsers
+          queryParams: newGame.queryParams,
+          staticQueryParams: newGame.staticQueryParams,
+          browsers: newGame.browsers,
+          setups: updatedSetups
         };
       }
       return g;
@@ -239,7 +262,12 @@
     // Save to file
     try {
       await SaveConfig({ games });
-      alert('Game updated successfully!');
+
+      if (addedStaticParams.length > 0) {
+        alert(`Game updated successfully!\n\nNew static parameters (${addedStaticParams.join(', ')}) have been added to all existing setups.`);
+      } else {
+        alert('Game updated successfully!');
+      }
 
       // Update selectedGame if it was the one being edited
       selectedGame = games.find(g => g.id === editingGameId);
@@ -274,12 +302,35 @@
     }
   }
 
-  function toggleHeaderSelection(key) {
-    if (selectedHeaderKeys.includes(key)) {
-      selectedHeaderKeys = selectedHeaderKeys.filter(k => k !== key);
+  function toggleQueryParamSelection(key) {
+    if (selectedQueryParamKeys.includes(key)) {
+      selectedQueryParamKeys = selectedQueryParamKeys.filter(k => k !== key);
     } else {
-      selectedHeaderKeys = [...selectedHeaderKeys, key];
+      selectedQueryParamKeys = [...selectedQueryParamKeys, key];
     }
+  }
+
+  function buildURLWithQueryParams(baseUrl, queryParamKeys) {
+    if (queryParamKeys.length === 0) {
+      return baseUrl;
+    }
+
+    // Collect selected query parameters
+    const params = [];
+    queryParamKeys.forEach(key => {
+      const value = selectedGame.queryParams?.[key] || selectedGame.staticQueryParams?.[key] || '';
+      if (value) {
+        params.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
+      }
+    });
+
+    if (params.length === 0) {
+      return baseUrl;
+    }
+
+    // Check if URL already has query parameters
+    const separator = baseUrl.includes('?') ? '&' : '?';
+    return `${baseUrl}${separator}${params.join('&')}`;
   }
 
   function openSelectedEnvironmentWithHeaders() {
@@ -291,17 +342,18 @@
     const env = selectedGame.environments[selectedEnvironmentIndex];
     const browser = selectedGame.browsers[0] || 'chrome';
 
-    // For now, just open the URL - headers would need browser extension or proxy
-    openURL(env.url, browser);
+    // Build URL with selected query parameters
+    const urlWithParams = buildURLWithQueryParams(env.url, selectedQueryParamKeys);
+    openURL(urlWithParams, browser);
 
-    // Log selected headers for reference
-    if (selectedHeaderKeys.length > 0) {
-      console.log('Selected headers:', selectedHeaderKeys);
-      console.log('Selected environment:', env);
+    // Log selected query params for reference
+    if (selectedQueryParamKeys.length > 0) {
+      console.log('Selected query params:', selectedQueryParamKeys);
+      console.log('Final URL:', urlWithParams);
     }
   }
 
-  // Reset selections when changing games and auto-select static headers
+  // Reset selections when changing games and auto-select static query params
   $: if (selectedGame) {
     // Only reset when actually switching to a different game
     const currentGameId = selectedGame ? selectedGame.id : null;
@@ -324,11 +376,11 @@
       }
     }
 
-    // Auto-select all static headers
-    if (selectedGame.staticHeaders) {
-      selectedHeaderKeys = Object.keys(selectedGame.staticHeaders);
+    // Auto-select all static query params
+    if (selectedGame.staticQueryParams || selectedGame.staticHeaders) {
+      selectedQueryParamKeys = Object.keys(selectedGame.staticQueryParams || selectedGame.staticHeaders || {});
     } else {
-      selectedHeaderKeys = [];
+      selectedQueryParamKeys = [];
     }
   }
 
@@ -353,7 +405,7 @@
       id: 'setup-' + Date.now(),
       name: setupName.trim(),
       selectedEnvironmentName: envName,
-      selectedHeaderKeys: [...selectedHeaderKeys]
+      selectedQueryParamKeys: [...selectedQueryParamKeys]
     };
 
     // Add setup to game
@@ -393,7 +445,7 @@
         return {
           ...s,
           selectedEnvironmentName: envName,
-          selectedHeaderKeys: [...selectedHeaderKeys]
+          selectedQueryParamKeys: [...selectedQueryParamKeys]
         };
       }
       return s;
@@ -421,8 +473,8 @@
     );
     selectedEnvironmentIndex = envIndex !== -1 ? envIndex : null;
 
-    // Load selected headers
-    selectedHeaderKeys = [...setup.selectedHeaderKeys];
+    // Load selected query params (with fallback for old 'selectedHeaderKeys')
+    selectedQueryParamKeys = [...(setup.selectedQueryParamKeys || setup.selectedHeaderKeys || [])];
   }
 
   async function deleteSetup(setupId) {
@@ -450,18 +502,18 @@
     }
   }
 
-  function toggleStaticHeaderSelection(key) {
-    if (selectedHeaderKeys.includes(key)) {
-      // Warning when trying to uncheck a static header
+  function toggleStaticQueryParamSelection(key) {
+    if (selectedQueryParamKeys.includes(key)) {
+      // Warning when trying to uncheck a static query param
       const confirmed = confirm(
-        `WARNING: "${key}" is a static header meant to be applied to ALL environments.\n\n` +
-        `Are you sure you want to uncheck it? This may cause issues if this header is required.`
+        `WARNING: "${key}" is a static query parameter meant to be applied to ALL environments.\n\n` +
+        `Are you sure you want to uncheck it? This may cause issues if this parameter is required.`
       );
       if (confirmed) {
-        selectedHeaderKeys = selectedHeaderKeys.filter(k => k !== key);
+        selectedQueryParamKeys = selectedQueryParamKeys.filter(k => k !== key);
       }
     } else {
-      selectedHeaderKeys = [...selectedHeaderKeys, key];
+      selectedQueryParamKeys = [...selectedQueryParamKeys, key];
     }
   }
 
@@ -471,11 +523,12 @@
       return;
     }
 
-    const url = selectedGame.environments[selectedEnvironmentIndex].url;
+    const baseUrl = selectedGame.environments[selectedEnvironmentIndex].url;
+    const urlWithParams = buildURLWithQueryParams(baseUrl, selectedQueryParamKeys);
 
     try {
       // Generate QR code as data URL
-      qrCodeDataURL = await QRCode.toDataURL(url, {
+      qrCodeDataURL = await QRCode.toDataURL(urlWithParams, {
         width: 300,
         margin: 2,
         color: {
@@ -606,34 +659,34 @@
           </div>
 
           <div class="form-group">
-            <label>Headers (Optional)</label>
+            <label>Query Parameters (Optional)</label>
             <div class="header-input">
-              <input 
-                type="text" 
-                bind:value={headerKey} 
-                placeholder="Key (e.g., Partner-ID)"
+              <input
+                type="text"
+                bind:value={queryParamKey}
+                placeholder="Key (e.g., partnerCode)"
                 class="small"
               />
-              <input 
-                type="text" 
-                bind:value={headerValue} 
+              <input
+                type="text"
+                bind:value={queryParamValue}
                 placeholder="Value"
                 class="small"
               />
-              <button type="button" class="btn-secondary" on:click={addHeader}>
+              <button type="button" class="btn-secondary" on:click={addQueryParam}>
                 Add
               </button>
             </div>
-            
-            {#if Object.keys(newGame.headers).length > 0}
+
+            {#if Object.keys(newGame.queryParams).length > 0}
               <div class="headers-list">
-                {#each Object.entries(newGame.headers) as [key, value]}
+                {#each Object.entries(newGame.queryParams) as [key, value]}
                   <div class="header-item">
                     <span><strong>{key}:</strong> {value}</span>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       class="btn-danger small-btn"
-                      on:click={() => removeHeader(key)}
+                      on:click={() => removeQueryParam(key)}
                     >
                       ×
                     </button>
@@ -644,34 +697,34 @@
           </div>
 
           <div class="form-group">
-            <label>Static Headers (Apply to All Environments)</label>
+            <label>Static Query Parameters (Apply to All Environments)</label>
             <div class="header-input">
               <input
                 type="text"
-                bind:value={staticHeaderKey}
-                placeholder="Key (e.g., Authorization)"
+                bind:value={staticQueryParamKey}
+                placeholder="Key (e.g., partnerToken)"
                 class="small"
               />
               <input
                 type="text"
-                bind:value={staticHeaderValue}
+                bind:value={staticQueryParamValue}
                 placeholder="Value"
                 class="small"
               />
-              <button type="button" class="btn-secondary" on:click={addStaticHeader}>
+              <button type="button" class="btn-secondary" on:click={addStaticQueryParam}>
                 Add
               </button>
             </div>
 
-            {#if Object.keys(newGame.staticHeaders).length > 0}
+            {#if Object.keys(newGame.staticQueryParams).length > 0}
               <div class="headers-list">
-                {#each Object.entries(newGame.staticHeaders) as [key, value]}
+                {#each Object.entries(newGame.staticQueryParams) as [key, value]}
                   <div class="header-item">
                     <span><strong>{key}:</strong> {value}</span>
                     <button
                       type="button"
                       class="btn-danger small-btn"
-                      on:click={() => removeStaticHeader(key)}
+                      on:click={() => removeStaticQueryParam(key)}
                     >
                       ×
                     </button>
@@ -713,26 +766,15 @@
             <h2>{selectedGame.name}</h2>
           </div>
 
-          {#if selectedEnvironmentIndex !== null || selectedHeaderKeys.length > 0}
+          {#if selectedEnvironmentIndex !== null || selectedQueryParamKeys.length > 0}
             <div class="selection-summary-inline">
               <div class="selection-info">
                 {#if selectedEnvironmentIndex !== null}
                   <div class="url-with-headers">
                     <div>
-                      <span class="selection-label">URL:</span>
-                      <span class="selection-value">{selectedGame.environments[selectedEnvironmentIndex].url}</span>
+                      <div class="selection-label">URL:</div>
+                      <div class="selection-value">{buildURLWithQueryParams(selectedGame.environments[selectedEnvironmentIndex].url, selectedQueryParamKeys)}</div>
                     </div>
-                    {#if selectedHeaderKeys.length > 0}
-                      <div class="headers-preview">
-                        <span class="selection-label">Headers:</span>
-                        {#each selectedHeaderKeys as headerKey, i}
-                          {@const headerValue = selectedGame.headers?.[headerKey] || selectedGame.staticHeaders?.[headerKey] || ''}
-                          <span class="header-tag">
-                            {headerKey}: {headerValue}
-                          </span>
-                        {/each}
-                      </div>
-                    {/if}
                   </div>
                 {/if}
               </div>
@@ -768,6 +810,9 @@
                     Update "{selectedSetup.name}"
                   </button>
                 {/if}
+                <button class="btn-secondary" on:click={() => startEdit(selectedGame)}>
+                  Edit
+                </button>
               </div>
             </div>
           {:else}
@@ -802,14 +847,20 @@
                 <div class="env-actions">
                   <button
                     class="btn-copy"
-                    on:click={() => copyToClipboard(env.url)}
+                    on:click={() => {
+                      const urlToCopy = selectedEnvironmentIndex === index ? buildURLWithQueryParams(env.url, selectedQueryParamKeys) : env.url;
+                      copyToClipboard(urlToCopy);
+                    }}
                     title="Copy URL to clipboard"
                   >
                     Copy
                   </button>
                   <button
                     class="btn-open"
-                    on:click={() => openURL(env.url, selectedGame.browsers[0] || 'chrome')}
+                    on:click={() => {
+                      const urlToOpen = selectedEnvironmentIndex === index ? buildURLWithQueryParams(env.url, selectedQueryParamKeys) : env.url;
+                      openURL(urlToOpen, selectedGame.browsers[0] || 'chrome');
+                    }}
                   >
                     Open
                   </button>
@@ -820,16 +871,16 @@
         </section>
 
         <section>
-          <h3>Headers (Environment-Specific - Select Multiple)</h3>
-          {#if Object.keys(selectedGame.headers).length > 0}
+          <h3>Query Parameters (Environment-Specific - Select Multiple)</h3>
+          {#if (selectedGame.queryParams && Object.keys(selectedGame.queryParams).length > 0) || (selectedGame.headers && Object.keys(selectedGame.headers).length > 0)}
             <ul class="env-list">
-              {#each Object.entries(selectedGame.headers) as [key, value]}
-                <li class="env-item" class:selected={selectedHeaderKeys.includes(key)}>
+              {#each Object.entries(selectedGame.queryParams || selectedGame.headers || {}) as [key, value]}
+                <li class="env-item" class:selected={selectedQueryParamKeys.includes(key)}>
                   <label class="checkbox-container">
                     <input
                       type="checkbox"
-                      checked={selectedHeaderKeys.includes(key)}
-                      on:change={() => toggleHeaderSelection(key)}
+                      checked={selectedQueryParamKeys.includes(key)}
+                      on:change={() => toggleQueryParamSelection(key)}
                     />
                     <div class="env-info-checkbox">
                       <strong>{key}:</strong>
@@ -847,27 +898,27 @@
               {/each}
             </ul>
           {:else}
-            <p class="empty">No environment-specific headers configured</p>
+            <p class="empty">No environment-specific query parameters configured</p>
           {/if}
         </section>
 
         <section>
-          <h3>Static Headers (Always Applied - Auto-Selected)</h3>
-          <p class="static-header-info">⚠️ Static headers are automatically checked and apply to ALL environments. Uncheck only if necessary.</p>
-          {#if selectedGame.staticHeaders && Object.keys(selectedGame.staticHeaders).length > 0}
+          <h3>Static Query Parameters (Always Applied - Auto-Selected)</h3>
+          <p class="static-header-info">⚠️ Static query parameters are automatically checked and apply to ALL environments. Uncheck only if necessary.</p>
+          {#if (selectedGame.staticQueryParams && Object.keys(selectedGame.staticQueryParams).length > 0) || (selectedGame.staticHeaders && Object.keys(selectedGame.staticHeaders).length > 0)}
             <ul class="env-list">
-              {#each Object.entries(selectedGame.staticHeaders) as [key, value]}
-                <li class="env-item static-header-item" class:selected={selectedHeaderKeys.includes(key)}>
+              {#each Object.entries(selectedGame.staticQueryParams || selectedGame.staticHeaders || {}) as [key, value]}
+                <li class="env-item static-header-item" class:selected={selectedQueryParamKeys.includes(key)}>
                   <label class="checkbox-container">
                     <input
                       type="checkbox"
-                      checked={selectedHeaderKeys.includes(key)}
-                      on:change={() => toggleStaticHeaderSelection(key)}
+                      checked={selectedQueryParamKeys.includes(key)}
+                      on:change={() => toggleStaticQueryParamSelection(key)}
                     />
                     <div class="env-info-checkbox">
                       <strong>{key}:</strong>
                       <span class="env-url">{value}</span>
-                      {#if selectedHeaderKeys.includes(key)}
+                      {#if selectedQueryParamKeys.includes(key)}
                         <span class="badge badge-success">✓ Active</span>
                       {/if}
                     </div>
@@ -883,7 +934,7 @@
               {/each}
             </ul>
           {:else}
-            <p class="empty">No static headers configured</p>
+            <p class="empty">No static query parameters configured</p>
           {/if}
         </section>
 
@@ -892,25 +943,6 @@
           <p>{selectedGame.browsers.join(', ')}</p>
         </section>
 
-        <!-- QR Code Dialog -->
-        {#if showQRCode}
-          <section>
-            <div class="qr-dialog">
-              <h3>Scan QR Code with Phone</h3>
-              <div class="qr-code-container">
-                {#if qrCodeDataURL}
-                  <img src={qrCodeDataURL} alt="QR Code" class="qr-code-image" />
-                {/if}
-                <p class="qr-url">{selectedGame.environments[selectedEnvironmentIndex].url}</p>
-              </div>
-              <div class="dialog-buttons">
-                <button class="btn-secondary" on:click={() => showQRCode = false}>
-                  Close
-                </button>
-              </div>
-            </div>
-          </section>
-        {/if}
 
         <!-- Save Setup Dialog -->
         {#if showSaveSetupDialog}
@@ -944,6 +976,27 @@
       {/if}
     </div>
   </div>
+
+  <!-- QR Code Popup Overlay -->
+  {#if showQRCode}
+    <div class="modal-overlay" on:click={() => showQRCode = false}>
+      <div class="modal-content" on:click|stopPropagation>
+        <button class="modal-close" on:click={() => showQRCode = false}>×</button>
+        <h3>Scan QR Code with Phone</h3>
+        <div class="qr-code-container">
+          {#if qrCodeDataURL}
+            <img src={qrCodeDataURL} alt="QR Code" class="qr-code-image" />
+          {/if}
+          <p class="qr-url">{buildURLWithQueryParams(selectedGame.environments[selectedEnvironmentIndex].url, selectedQueryParamKeys)}</p>
+        </div>
+        <div class="dialog-buttons">
+          <button class="btn-secondary" on:click={() => showQRCode = false}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </main>
 
 <style>
@@ -1264,22 +1317,25 @@
   /* Inline selection summary in header */
   .selection-summary-inline {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 15px;
     flex: 1;
     background: #e8f5e9;
     padding: 8px 12px;
     border-radius: 4px;
     border: 1px solid #28a745;
+    min-width: 0;
   }
 
   .selection-info {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
     flex: 1;
     font-size: 13px;
     flex-wrap: wrap;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .selection-label {
@@ -1290,6 +1346,8 @@
   .selection-value {
     color: #0066cc;
     font-weight: 500;
+    word-break: break-all;
+    overflow-wrap: break-word;
   }
 
   .url-with-headers {
@@ -1297,6 +1355,15 @@
     flex-direction: column;
     gap: 6px;
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .url-with-headers > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
   }
 
   .headers-preview {
@@ -1584,20 +1651,56 @@
     background: #c82333;
   }
 
-  /* QR Code dialog */
-  .qr-dialog {
-    padding: 15px;
-    background: #ffffff;
-    border-radius: 8px;
-    border: 2px solid #007bff;
-    max-width: 400px;
+  /* Modal Overlay */
+  .modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
   }
 
-  .qr-dialog h3 {
-    margin-top: 0;
-    margin-bottom: 15px;
+  .modal-content {
+    position: relative;
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 30px;
+    max-width: 450px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: transparent;
+    color: #666;
+    border: none;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 5px 10px;
+    line-height: 1;
+    border-radius: 4px;
+  }
+
+  .modal-close:hover {
+    background: #f0f0f0;
     color: #333;
-    font-size: 16px;
+  }
+
+  .modal-content h3 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    color: #333;
+    font-size: 18px;
     text-align: center;
   }
 
@@ -1605,8 +1708,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 15px;
+    gap: 15px;
+    margin-bottom: 20px;
   }
 
   .qr-code-image {
@@ -1624,7 +1727,7 @@
     font-size: 12px;
     word-break: break-all;
     text-align: center;
-    max-width: 300px;
+    max-width: 350px;
   }
 
   /* Setup dialog */
